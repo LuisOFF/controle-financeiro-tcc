@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
-import { Plus, Trash2, X, ChevronDown, Check } from 'lucide-react'
+import { Plus, SquarePen, Trash2, X, ChevronDown, Check } from 'lucide-react'
 import { useFinance } from '../../context/FinanceContext'
+import { api } from '../../services/api'
 import './Orcamento.css'
 
 const categorias = [
@@ -11,8 +12,10 @@ const categorias = [
 const vazio = { categoria: 'Alimentação', descricaoOutro: '', limite: '' }
 
 export default function Orcamento() {
-  const { transacoes, orcamentos, adicionarOrcamento, removerOrcamento, loading } = useFinance()
+  const finance = useFinance()
+  const { transacoes, orcamentos, adicionarOrcamento, removerOrcamento, loading } = finance
   const [modalAberto, setModalAberto]           = useState(false)
+  const [editandoId, setEditandoId]             = useState(null)
   const [dropdownAberto, setDropdownAberto]     = useState(false)
   const [orcamentoExcluir, setOrcamentoExcluir] = useState(null)
   const [form, setForm]                         = useState(vazio)
@@ -57,24 +60,42 @@ export default function Orcamento() {
   }
 
   function formatarValor(v) {
-    return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+    return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
   }
 
   function gastoCategoria(categoria) {
     return transacoes
       .filter(t => t.tipo === 'despesa' && t.categoria === categoria)
-      .reduce((acc, t) => acc + t.valor, 0)
+      .reduce((acc, t) => acc + Number(t.valor || 0), 0)
   }
 
   function abrirModalNovo() {
+    setEditandoId(null)
     setForm(vazio)
     setErro('')
     setDropdownAberto(false)
     setModalAberto(true)
   }
 
-  function fecharModalNovo() {
+  function abrirModalEditar(orcamento) {
+    const catAtual = orcamento.categoria || ''
+    const ehPadrao = categorias.includes(catAtual) && catAtual !== 'Outros'
+
+    setEditandoId(orcamento.id ?? orcamento.index ?? catAtual)
+    setForm({
+      categoria: ehPadrao ? catAtual : 'Outros',
+      descricaoOutro: ehPadrao ? '' : catAtual,
+      limite: String(orcamento.limite ?? ''),
+    })
+    setErro('')
+    setDropdownAberto(false)
+    setModalAberto(true)
+  }
+
+  function fecharModal() {
+    if (salvando) return
     setModalAberto(false)
+    setEditandoId(null)
     setDropdownAberto(false)
     setForm(vazio)
     setErro('')
@@ -90,6 +111,20 @@ export default function Orcamento() {
     setDropdownAberto(false)
   }
 
+  async function salvarOrcamentoEdicao(id, payload) {
+    if (typeof finance.atualizarOrcamento === 'function') {
+      return await finance.atualizarOrcamento(id, payload)
+    }
+
+    const atualizado = await api.put(`/orcamentos/${id}`, payload)
+    if (typeof finance.setOrcamentos === 'function') {
+      finance.setOrcamentos(prev =>
+        prev.map((o, idx) => ((o.id ?? idx) === id ? atualizado : o))
+      )
+    }
+    return atualizado
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
 
@@ -102,25 +137,40 @@ export default function Orcamento() {
       return
     }
 
-    if (!form.limite || parseFloat(form.limite) <= 0) {
+    const valorLimite = parseFloat(form.limite)
+    if (Number.isNaN(valorLimite) || valorLimite <= 0) {
       setErro('Informe um limite válido.')
       return
     }
 
-    if (orcamentos.find(o => o.categoria.toLowerCase() === categoriaFinal.toLowerCase())) {
+    const duplicado = orcamentos.find((o, idx) => {
+      const idAtual = o.id ?? idx
+      const mesmoId = editandoId !== null && idAtual === editandoId
+      return !mesmoId && String(o.categoria || '').toLowerCase() === categoriaFinal.toLowerCase()
+    })
+
+    if (duplicado) {
       setErro('Já existe um orçamento para essa categoria.')
       return
     }
 
     try {
       setSalvando(true)
-      await adicionarOrcamento({
+      setErro('')
+
+      const payload = {
         categoria: categoriaFinal,
-        limite: parseFloat(form.limite),
-      })
-      fecharModalNovo()
+        limite: valorLimite,
+      }
+
+      if (editandoId !== null) {
+        await salvarOrcamentoEdicao(editandoId, payload)
+      } else {
+        await adicionarOrcamento(payload)
+      }
+      fecharModal()
     } catch (err) {
-      setErro(err.message)
+      setErro(err.message || 'Erro ao salvar orçamento.')
     } finally {
       setSalvando(false)
     }
@@ -164,7 +214,8 @@ export default function Orcamento() {
         <div className="orcamento-grid">
           {orcamentos.map((orc, i) => {
             const gasto = gastoCategoria(orc.categoria)
-            const pct   = Math.min(Math.round((gasto / orc.limite) * 100), 100)
+            const limiteNum = Number(orc.limite || 0)
+            const pct = limiteNum > 0 ? Math.min(Math.round((gasto / limiteNum) * 100), 100) : 0
             const status = pct >= 100 ? 'critico' : pct >= 80 ? 'aviso' : 'ok'
 
             return (
@@ -176,19 +227,55 @@ export default function Orcamento() {
                       {status === 'critico' ? 'Limite ultrapassado' : status === 'aviso' ? 'Atenção' : 'No limite'}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-remover-orc"
-                    onClick={() => { setErro(''); setOrcamentoExcluir({ ...orc, index: i }) }}
-                    title="Excluir orçamento"
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn-editar-orc"
+                      onClick={() => abrirModalEditar({ ...orc, index: i })}
+                      title="Editar orçamento"
+                      style={{
+                        background: '#f0fdf422',
+                        border: '1px solid #22c55e44',
+                        cursor: 'pointer',
+                        color: '#22c55e',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 30,
+                        height: 30,
+                        padding: 0,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <SquarePen size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-remover-orc"
+                      onClick={() => { setErro(''); setOrcamentoExcluir({ ...orc, index: i }) }}
+                      title="Excluir orçamento"
+                      style={{
+                        background: '#fef2f222',
+                        border: '1px solid #ef444444',
+                        cursor: 'pointer',
+                        color: '#ef4444',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 30,
+                        height: 30,
+                        padding: 0,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="orc-valores">
                   <span className="orc-gasto">{formatarValor(gasto)}</span>
-                  <span className="orc-limite">de {formatarValor(orc.limite)}</span>
+                  <span className="orc-limite">de {formatarValor(limiteNum)}</span>
                 </div>
 
                 <div className="orc-barra-bg">
@@ -198,9 +285,9 @@ export default function Orcamento() {
                 <div className="orc-footer">
                   <span className={`orc-pct ${status}`}>{pct}% utilizado</span>
                   <span className="orc-restante">
-                    {gasto > orc.limite
-                      ? `${formatarValor(gasto - orc.limite)} acima`
-                      : `${formatarValor(orc.limite - gasto)} restante`
+                    {gasto > limiteNum
+                      ? `${formatarValor(gasto - limiteNum)} acima`
+                      : `${formatarValor(limiteNum - gasto)} restante`
                     }
                   </span>
                 </div>
@@ -211,11 +298,11 @@ export default function Orcamento() {
       )}
 
       {modalAberto && (
-        <div className="modal-overlay" onClick={fecharModalNovo}>
+        <div className="modal-overlay" onClick={fecharModal}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>Novo orçamento</h3>
-              <button className="modal-fechar" onClick={fecharModalNovo}>
+              <h3>{editandoId !== null ? 'Editar orçamento' : 'Novo orçamento'}</h3>
+              <button type="button" className="modal-fechar" onClick={fecharModal}>
                 <X size={20} />
               </button>
             </div>
@@ -283,7 +370,11 @@ export default function Orcamento() {
               </div>
               {erro && <div className="form-erro">{erro}</div>}
               <button type="submit" className="btn-salvar" disabled={salvando}>
-                {salvando ? 'Salvando...' : 'Criar orçamento'}
+                {salvando
+                  ? 'Salvando...'
+                  : editandoId !== null
+                    ? 'Salvar alterações'
+                    : 'Criar orçamento'}
               </button>
             </form>
           </div>
@@ -295,7 +386,7 @@ export default function Orcamento() {
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Excluir orçamento</h3>
-              <button className="modal-fechar" onClick={() => setOrcamentoExcluir(null)} disabled={excluindo}>
+              <button type="button" className="modal-fechar" onClick={() => setOrcamentoExcluir(null)} disabled={excluindo}>
                 <X size={20} />
               </button>
             </div>
@@ -305,12 +396,12 @@ export default function Orcamento() {
               </p>
               <div
                 style={{
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  background: 'var(--bg-muted)',
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: 'var(--bg-hover, rgba(255, 255, 255, 0.08))',
                   border: '1px solid var(--border-color)',
-                  fontSize: 13,
-                  fontWeight: 600,
+                  fontSize: 14,
+                  fontWeight: 700,
                   color: 'var(--text-primary)',
                 }}
               >

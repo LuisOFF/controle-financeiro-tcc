@@ -342,3 +342,9 @@
 
 .btn-salvar:hover { opacity: 0.85; }
 .btn-salvar:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.btn-remover-orc:hover {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+  border-color: #ef4444 !important;
+}

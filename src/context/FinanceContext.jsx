@@ -196,17 +196,33 @@ export function FinanceProvider({ children }) {
     await registrar('meta_adicionada', `Meta criada: ${nova.nome} — objetivo: ${nova.objetivo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`)
   }
 
-  async function atualizarMeta(id, atual) {
-    const m = metas.find(m => m.id === id)
-    await api.put(`/metas/${id}`, { atual })
-    setMetas(prev => prev.map(m => m.id === id ? { ...m, atual } : m))
+  async function atualizarMeta(id, dadosOuAtual) {
+    const m = metas.find(item => item.id === id)
+    const ehObjeto = typeof dadosOuAtual === 'object' && dadosOuAtual !== null
+    const payload = ehObjeto ? dadosOuAtual : { atual: dadosOuAtual }
+
+    const atualizada = await api.put(`/metas/${id}`, payload)
+    const metaFinal = atualizada && atualizada.id ? atualizada : { ...(m || {}), ...payload }
+
+    setMetas(prev => prev.map(item => item.id === id ? metaFinal : item))
+
     if (m) {
-      const deposito = atual - m.atual
-      await registrar(
-        'meta_deposito',
-        `Depósito na meta "${m.nome}": ${deposito.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} (Total: ${atual.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`
-      )
+      if (!ehObjeto) {
+        const novoAtual = Number(payload.atual || 0)
+        const deposito = novoAtual - Number(m.atual || 0)
+        await registrar(
+          'meta_deposito',
+          `Depósito na meta "${m.nome}": ${deposito.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} (Total: ${novoAtual.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`
+        )
+      } else {
+        await registrar(
+          'meta_editada',
+          `Meta editada: ${metaFinal.nome} — objetivo: ${Number(metaFinal.objetivo || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+        )
+      }
     }
+
+    return metaFinal
   }
 
   async function removerMeta(id) {
@@ -220,6 +236,16 @@ export function FinanceProvider({ children }) {
     const nova = await api.post('/carteiras', carteira)
     setCarteiras(prev => [...prev, nova])
     await registrar('carteira_adicionada', `Carteira adicionada: ${nova.nome} — saldo: ${nova.saldo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`)
+  }
+
+  async function atualizarCarteira(id, carteira) {
+    const atualizada = await api.put(`/carteiras/${id}`, carteira)
+    setCarteiras(prev => prev.map(c => c.id === id ? atualizada : c))
+    await registrar(
+      'carteira_editada',
+      `Carteira editada: ${atualizada.nome} — saldo: ${Number(atualizada.saldo || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+    )
+    return atualizada
   }
 
   async function removerCarteira(id) {
@@ -238,6 +264,24 @@ export function FinanceProvider({ children }) {
         : [...prev, salvo]
     })
     await registrar('orcamento_adicionado', `Orçamento definido: ${salvo.categoria} — limite: ${salvo.limite.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`)
+  }
+
+  async function atualizarOrcamento(idOuIndex, dados) {
+    const alvo = orcamentos.find(o => o.id === idOuIndex) || orcamentos[idOuIndex]
+    const idReal = alvo?.id ?? idOuIndex
+    const resposta = await api.put(`/orcamentos/${idReal}`, dados)
+    const atualizado = resposta && resposta.id ? resposta : { ...(alvo || {}), ...dados, id: idReal }
+
+    setOrcamentos(prev =>
+      prev.map((o, idx) => ((o.id ?? idx) === idReal || idx === idOuIndex ? atualizado : o))
+    )
+
+    await registrar(
+      'orcamento_editado',
+      `Orçamento editado: ${atualizado.categoria} — limite: ${Number(atualizado.limite || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+    )
+
+    return atualizado
   }
 
   async function removerOrcamento(idOuIndex) {
@@ -279,8 +323,8 @@ export function FinanceProvider({ children }) {
       carregarDados,
       adicionarTransacao, atualizarTransacao, removerTransacao,
       adicionarMeta, atualizarMeta, removerMeta,
-      adicionarCarteira, removerCarteira,
-      adicionarOrcamento, removerOrcamento,
+      adicionarCarteira, atualizarCarteira, removerCarteira,
+      adicionarOrcamento, atualizarOrcamento, removerOrcamento,
       registrarImportacao,
       totalReceitas, totalDespesas, saldo,
       gastosPorCategoria,

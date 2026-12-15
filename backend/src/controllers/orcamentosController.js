@@ -46,6 +46,54 @@ async function criar(req, res) {
   }
 }
 
+async function atualizar(req, res) {
+  try {
+    const id = parseInt(req.params.id)
+    if (isNaN(id)) {
+      return res.status(400).json({ erro: 'ID inválido.' })
+    }
+
+    const { categoria, limite } = req.body
+    const valorLimite = parseFloat(limite)
+
+    if (!categoria || isNaN(valorLimite) || valorLimite <= 0) {
+      return res.status(400).json({ erro: 'Preencha uma categoria e um limite válido.' })
+    }
+
+    const atual = await prisma.orcamento.findFirst({
+      where: { id, usuarioId: req.usuarioId }
+    })
+
+    if (!atual) {
+      return res.status(404).json({ erro: 'Orçamento não encontrado.' })
+    }
+
+    const conflito = await prisma.orcamento.findFirst({
+      where: {
+        usuarioId: req.usuarioId,
+        categoria,
+        id: { not: id }
+      }
+    })
+
+    if (conflito) {
+      return res.status(400).json({ erro: 'Já existe um orçamento para essa categoria.' })
+    }
+
+    const atualizado = await prisma.orcamento.update({
+      where: { id },
+      data: {
+        categoria,
+        limite: valorLimite
+      }
+    })
+
+    res.json(atualizado)
+  } catch (err) {
+    res.status(500).json({ erro: 'Erro ao atualizar orçamento.' })
+  }
+}
+
 async function remover(req, res) {
   try {
     const id = parseInt(req.params.id)
@@ -65,4 +113,4 @@ async function remover(req, res) {
   }
 }
 
-module.exports = { listar, criar, remover }
+module.exports = { listar, criar, atualizar, remover }
