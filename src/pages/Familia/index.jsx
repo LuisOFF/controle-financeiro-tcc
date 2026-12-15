@@ -13,14 +13,31 @@ import SeletorMes from '../../components/SeletorMes'
 import './Familia.css'
 
 const categorias = ['Alimentação','Moradia','Transporte','Saúde','Educação','Lazer','Salário','Freelance','Outros']
-const cores = ['#60a5fa','#4ade80','#c084fc','#fb923c','#f472b6','#f87171','#34d399','#facc15']
+const iconesMeta = ['🎯','✈️','🛡️','💻','📚','🏠','🚗','💍','🎓','💪','🎮','🌍']
+const coresMeta  = ['#4ade80','#60a5fa','#c084fc','#fb923c','#f472b6','#facc15','#f87171','#34d399']
 const coresGrafico = ['#4ade80', '#60a5fa', '#c084fc', '#fb923c', '#f472b6', '#94a3b8']
 const MESES_NOMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
-const iconesMeta = ['🎯','✈️','🏠','🚗','💻','🎓','💍','🛡️']
 
-const vazioTransacao = { desc: '', tipo: 'despesa', categoria: 'Alimentação', valor: '', data: '' }
-const vazioMeta      = { nome: '', objetivo: '', atual: '', icone: '🎯', cor: '#4ade80' }
-const vazioCarteira  = { nome: '', tipo: 'banco', saldo: '', cor: '#60a5fa' }
+function hojeLocalISO() {
+  const d = new Date()
+  const ano = d.getFullYear()
+  const mes = String(d.getMonth() + 1).padStart(2, '0')
+  const dia = String(d.getDate()).padStart(2, '0')
+  return `${ano}-${mes}-${dia}`
+}
+
+function criarTransacaoVazia() {
+  return {
+    desc: '',
+    tipo: 'despesa',
+    categoria: 'Alimentação',
+    valor: '',
+    data: hojeLocalISO(),
+  }
+}
+
+const vazioMeta     = { nome: '', objetivo: '', atual: '', icone: '🎯', cor: '#4ade80' }
+const vazioCarteira = { nome: '', tipo: 'banco', saldo: '', cor: '#60a5fa' }
 
 function TooltipFamilia({ active, payload, label }) {
   if (active && payload && payload.length) {
@@ -65,56 +82,77 @@ function chaveDataOrdenacao(dataStr) {
   return dataStr.trim()
 }
 
+function arredondarCentavos(num) {
+  if (!Number.isFinite(num)) return 0
+  return Math.round((num + Number.EPSILON) * 100) / 100
+}
+
 function parsearValor(valor) {
-  if (typeof valor === 'number') return Number.isFinite(valor) ? valor : 0
-  if (!valor) return 0
+  if (typeof valor === 'number') {
+    return Number.isFinite(valor) ? arredondarCentavos(valor) : 0
+  }
+  if (!valor && valor !== 0) return 0
 
   const limpo = String(valor)
     .replace(/\s+/g, '')
     .replace(/^R\$/i, '')
     .trim()
 
+  if (!limpo) return 0
+
   if (limpo.includes(',')) {
     const normalizado = limpo.replace(/\./g, '').replace(',', '.')
     const num = Number(normalizado)
-    return Number.isFinite(num) ? num : 0
+    return Number.isFinite(num) ? arredondarCentavos(num) : 0
   }
 
   const num = Number(limpo)
-  return Number.isFinite(num) ? num : 0
+  return Number.isFinite(num) ? arredondarCentavos(num) : 0
+}
+
+function somarValores(lista, seletor = v => v) {
+  const centavos = (lista || []).reduce((acc, item) => {
+    const val = parsearValor(seletor(item))
+    return acc + Math.round(val * 100)
+  }, 0)
+  return centavos / 100
 }
 
 export default function Familia() {
-  const [conta, setConta]             = useState(null)
+  const [conta, setConta]                   = useState(null)
   const [contaMinimizada, setContaMinimizada] = useState(true)
-  const [loading, setLoading]         = useState(true)
-  const [copiado, setCopiado]         = useState(false)
-  const [codigo, setCodigo]           = useState('')
-  const [erro, setErro]               = useState('')
-  const [transacoes, setTransacoes]   = useState([])
-  const [metas, setMetas]             = useState([])
-  const [carteiras, setCarteiras]     = useState([])
-  const [aba, setAba]                 = useState('transacoes')
-  const [periodoAtalho, setPeriodoAtalho] = useState('ultimos_6_meses')
-  const [ordenarPor, setOrdenarPor]     = useState('data')
-  const [ordemDirecao, setOrdemDirecao] = useState('desc')
-  const [dataDe, setDataDe]           = useState(() => {
+  const [loading, setLoading]               = useState(true)
+  const [copiado, setCopiado]               = useState(false)
+  const [codigo, setCodigo]                 = useState('')
+  const [erro, setErro]                     = useState('')
+  const [transacoes, setTransacoes]         = useState([])
+  const [metas, setMetas]                   = useState([])
+  const [carteiras, setCarteiras]           = useState([])
+  const [aba, setAba]                       = useState('transacoes')
+  const [periodoAtalho, setPeriodoAtalho]   = useState('ultimos_6_meses')
+  const [ordenarPor, setOrdenarPor]         = useState('data')
+  const [ordemDirecao, setOrdemDirecao]     = useState('desc')
+  const [dataDe, setDataDe]                 = useState(() => {
     const agora = new Date()
     const inicio = new Date(agora.getFullYear(), agora.getMonth() - 5, 1)
     return `${inicio.getFullYear()}-${String(inicio.getMonth() + 1).padStart(2, '0')}`
   })
-  const [dataAte, setDataAte]         = useState(() => {
+  const [dataAte, setDataAte]               = useState(() => {
     const agora = new Date()
     return `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}`
   })
-  const [salvando, setSalvando]       = useState(false)
+  const [salvando, setSalvando]             = useState(false)
+  const [excluindoMeta, setExcluindoMeta]   = useState(false)
 
-  // Modal e estados de edição
-  const [modalTipo, setModalTipo]     = useState(null) // 'transacao' | 'meta' | 'carteira' | null
-  const [editandoId, setEditandoId]   = useState(null)
-  const [form, setForm]               = useState(vazioTransacao)
-  const [formMeta, setFormMeta]       = useState(vazioMeta)
-  const [formCarteira, setFormCarteira] = useState(vazioCarteira)
+  // Modais e estados de edição
+  const [modalTipo, setModalTipo]           = useState(null) // 'transacao' | 'meta' | 'carteira' | null
+  const [editandoId, setEditandoId]         = useState(null)
+  const [modalDepositoMeta, setModalDepositoMeta] = useState(null)
+  const [depositoMeta, setDepositoMeta]     = useState('')
+  const [metaExcluir, setMetaExcluir]       = useState(null)
+  const [form, setForm]                     = useState(criarTransacaoVazia)
+  const [formMeta, setFormMeta]             = useState(vazioMeta)
+  const [formCarteira, setFormCarteira]     = useState(vazioCarteira)
 
   const buscandoRef = useRef(false)
   const usuario = JSON.parse(localStorage.getItem('usuario') || '{}')
@@ -207,14 +245,16 @@ export default function Familia() {
   function fecharModal() {
     setModalTipo(null)
     setEditandoId(null)
-    setForm(vazioTransacao)
+    setForm(criarTransacaoVazia())
     setFormMeta(vazioMeta)
     setFormCarteira(vazioCarteira)
+    setErro('')
   }
 
   function abrirNovaTransacao() {
     setEditandoId(null)
-    setForm(vazioTransacao)
+    setForm(criarTransacaoVazia())
+    setErro('')
     setModalTipo('transacao')
   }
 
@@ -224,33 +264,56 @@ export default function Familia() {
       desc: t.desc,
       tipo: t.tipo,
       categoria: t.categoria,
-      valor: String(t.valor),
-      data: t.data,
+      valor: String(parsearValor(t.valor)),
+      data: t.data ? t.data.slice(0, 10) : hojeLocalISO(),
     })
+    setErro('')
     setModalTipo('transacao')
   }
 
   function abrirNovaMeta() {
     setEditandoId(null)
     setFormMeta(vazioMeta)
+    setErro('')
     setModalTipo('meta')
   }
 
   function abrirEditarMeta(m) {
     setEditandoId(m.id)
     setFormMeta({
-      nome: m.nome,
-      objetivo: String(m.objetivo),
-      atual: String(m.atual),
+      nome: m.nome || '',
+      objetivo: String(parsearValor(m.objetivo)),
+      atual: String(parsearValor(m.atual)),
       icone: m.icone || '🎯',
       cor: m.cor || '#4ade80',
     })
+    setErro('')
     setModalTipo('meta')
+  }
+
+  function abrirDepositoMeta(m) {
+    setErro('')
+    setDepositoMeta('')
+    setModalDepositoMeta(m)
+  }
+
+  function fecharDepositoMeta() {
+    if (salvando) return
+    setModalDepositoMeta(null)
+    setDepositoMeta('')
+    setErro('')
+  }
+
+  function fecharExcluirMeta() {
+    if (excluindoMeta) return
+    setMetaExcluir(null)
+    setErro('')
   }
 
   function abrirNovaCarteira() {
     setEditandoId(null)
     setFormCarteira(vazioCarteira)
+    setErro('')
     setModalTipo('carteira')
   }
 
@@ -259,9 +322,10 @@ export default function Familia() {
     setFormCarteira({
       nome: c.nome,
       tipo: c.tipo,
-      saldo: String(c.saldo),
+      saldo: String(parsearValor(c.saldo)),
       cor: c.cor || '#60a5fa',
     })
+    setErro('')
     setModalTipo('carteira')
   }
 
@@ -323,14 +387,19 @@ export default function Familia() {
   // --- CRUD TRANSAÇÕES ---
   async function handleSalvarTransacao(e) {
     e.preventDefault()
-    if (!form.desc || !form.valor || !form.data) return
+    const valorLimpo = parsearValor(form.valor)
+    if (!form.desc || valorLimpo <= 0 || !form.data) {
+      setErro('Preencha descrição, valor e uma data válida.')
+      return
+    }
     try {
       setSalvando(true)
+      setErro('')
       const payload = {
-        desc: form.desc,
+        desc: form.desc.trim(),
         tipo: form.tipo,
         categoria: form.categoria,
-        valor: parseFloat(form.valor),
+        valor: valorLimpo,
         data: form.data,
       }
 
@@ -357,13 +426,19 @@ export default function Familia() {
   // --- CRUD METAS ---
   async function handleSalvarMeta(e) {
     e.preventDefault()
-    if (!formMeta.nome || !formMeta.objetivo) return
+    const objetivoLimpo = parsearValor(formMeta.objetivo)
+    const atualLimpo = parsearValor(formMeta.atual)
+    if (!formMeta.nome || objetivoLimpo <= 0) {
+      setErro('Preencha nome e valor objetivo.')
+      return
+    }
     try {
       setSalvando(true)
+      setErro('')
       const payload = {
-        nome: formMeta.nome,
-        objetivo: parseFloat(formMeta.objetivo),
-        atual: parseFloat(formMeta.atual) || 0,
+        nome: formMeta.nome.trim(),
+        objetivo: objetivoLimpo,
+        atual: atualLimpo,
         icone: formMeta.icone,
         cor: formMeta.cor,
       }
@@ -383,21 +458,66 @@ export default function Familia() {
     }
   }
 
-  async function handleRemoverMeta(id) {
-    await api.delete(`/familia/metas/${id}`)
-    setMetas(prev => prev.filter(m => m.id !== id))
+  async function handleDepositarMeta(e) {
+    e.preventDefault()
+    const valorDeposito = parsearValor(depositoMeta)
+    if (!modalDepositoMeta || valorDeposito <= 0) {
+      setErro('Informe um valor válido para depositar.')
+      return
+    }
+    try {
+      setSalvando(true)
+      setErro('')
+      const atualMeta = parsearValor(modalDepositoMeta.atual)
+      const objetivoMeta = parsearValor(modalDepositoMeta.objetivo)
+      const novoAtual = arredondarCentavos(Math.min(atualMeta + valorDeposito, objetivoMeta))
+
+      const atualizada = await api.put(`/familia/metas/${modalDepositoMeta.id}`, {
+        nome: modalDepositoMeta.nome,
+        objetivo: objetivoMeta,
+        atual: novoAtual,
+        icone: modalDepositoMeta.icone || '🎯',
+        cor: modalDepositoMeta.cor || '#4ade80',
+      })
+      setMetas(prev =>
+        prev.map(m => m.id === modalDepositoMeta.id ? (atualizada?.id ? atualizada : { ...m, atual: novoAtual }) : m)
+      )
+      setDepositoMeta('')
+      setModalDepositoMeta(null)
+    } catch (err) {
+      setErro(err.message || 'Erro ao depositar na meta.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  async function handleConfirmarExclusaoMeta() {
+    if (!metaExcluir || excluindoMeta) return
+    try {
+      setExcluindoMeta(true)
+      setErro('')
+      await api.delete(`/familia/metas/${metaExcluir.id}`)
+      setMetas(prev => prev.filter(m => m.id !== metaExcluir.id))
+      setMetaExcluir(null)
+    } catch (err) {
+      setErro(err.message || 'Erro ao excluir meta.')
+    } finally {
+      setExcluindoMeta(false)
+    }
   }
 
   // --- CRUD CARTEIRAS ---
   async function handleSalvarCarteira(e) {
     e.preventDefault()
+    const saldoLimpo = parsearValor(formCarteira.saldo)
     if (!formCarteira.nome || formCarteira.saldo === '') return
     try {
       setSalvando(true)
+      setErro('')
       const payload = {
-        nome: formCarteira.nome,
+        nome: formCarteira.nome.trim(),
         tipo: formCarteira.tipo,
-        saldo: parseFloat(formCarteira.saldo) || 0,
+        saldo: saldoLimpo,
         cor: formCarteira.cor,
       }
 
@@ -422,7 +542,7 @@ export default function Familia() {
   }
 
   function formatarValor(v) {
-    return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+    return parsearValor(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
   }
 
   function formatarData(data) {
@@ -430,9 +550,14 @@ export default function Familia() {
     return data.split('-').reverse().join('/')
   }
 
-  const transacoesFiltradas = useMemo(() => {
-    if (periodoAtalho === 'todo_periodo') return transacoes
+  function calcularPorcentagemMeta(atual, objetivo) {
+    const obj = parsearValor(objetivo)
+    const atu = parsearValor(atual)
+    if (!obj || obj <= 0) return 0
+    return Math.min(Math.round((atu / obj) * 100), 100)
+  }
 
+  const transacoesFiltradas = useMemo(() => {
     const agora = new Date()
     const ateAtualYm = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}`
 
@@ -483,15 +608,23 @@ export default function Familia() {
     })
   }, [transacoesFiltradas, ordenarPor, ordemDirecao])
 
-  const totalReceitas = transacoesFiltradas
-    .filter(t => t.tipo === 'receita')
-    .reduce((acc, t) => acc + parsearValor(t.valor), 0)
+  const totalReceitas = useMemo(() => {
+    return somarValores(
+      transacoesFiltradas.filter(t => t.tipo === 'receita'),
+      t => t.valor
+    )
+  }, [transacoesFiltradas])
 
-  const totalDespesas = transacoesFiltradas
-    .filter(t => t.tipo === 'despesa')
-    .reduce((acc, t) => acc + parsearValor(t.valor), 0)
+  const totalDespesas = useMemo(() => {
+    return somarValores(
+      transacoesFiltradas.filter(t => t.tipo === 'despesa'),
+      t => t.valor
+    )
+  }, [transacoesFiltradas])
 
-  const saldo = totalReceitas - totalDespesas
+  const saldo = useMemo(() => {
+    return arredondarCentavos(totalReceitas - totalDespesas)
+  }, [totalReceitas, totalDespesas])
 
   // Gráfico da família: Receitas vs Despesas apenas dos meses filtrados
   const dadosGraficoMensal = useMemo(() => {
@@ -499,9 +632,10 @@ export default function Familia() {
     transacoesFiltradas.forEach(t => {
       const ym = normalizarAnoMes(t.data)
       if (!ym) return
-      if (!mapa[ym]) mapa[ym] = { ym, receitas: 0, despesas: 0 }
-      if (t.tipo === 'receita') mapa[ym].receitas += parsearValor(t.valor)
-      if (t.tipo === 'despesa') mapa[ym].despesas += parsearValor(t.valor)
+      if (!mapa[ym]) mapa[ym] = { ym, receitasCentavos: 0, despesasCentavos: 0 }
+      const centavos = Math.round(parsearValor(t.valor) * 100)
+      if (t.tipo === 'receita') mapa[ym].receitasCentavos += centavos
+      if (t.tipo === 'despesa') mapa[ym].despesasCentavos += centavos
     })
 
     const chaves = Object.keys(mapa).sort()
@@ -517,8 +651,8 @@ export default function Familia() {
 
       return {
         mes: label,
-        receitas: mapa[ym].receitas,
-        despesas: mapa[ym].despesas,
+        receitas: mapa[ym].receitasCentavos / 100,
+        despesas: mapa[ym].despesasCentavos / 100,
       }
     })
   }, [transacoesFiltradas])
@@ -530,24 +664,26 @@ export default function Familia() {
       .filter(t => t.tipo === 'despesa')
       .forEach(t => {
         const cat = t.categoria || 'Outros'
-        const valor = parsearValor(t.valor)
+        const centavos = Math.round(parsearValor(t.valor) * 100)
 
         if (cat === 'Outros') {
           const nomeDesc = t.desc?.trim() || 'Outros'
           const chave = `outros-${nomeDesc.toLowerCase()}`
           if (!mapa[chave]) {
-            mapa[chave] = { name: nomeDesc, value: 0 }
+            mapa[chave] = { name: nomeDesc, centavos: 0 }
           }
-          mapa[chave].value += valor
+          mapa[chave].centavos += centavos
         } else {
           if (!mapa[cat]) {
-            mapa[cat] = { name: cat, value: 0 }
+            mapa[cat] = { name: cat, centavos: 0 }
           }
-          mapa[cat].value += valor
+          mapa[cat].centavos += centavos
         }
       })
 
-    return Object.values(mapa).sort((a, b) => b.value - a.value)
+    return Object.values(mapa)
+      .map(item => ({ name: item.name, value: item.centavos / 100 }))
+      .sort((a, b) => b.value - a.value)
   }, [transacoesFiltradas])
 
   // Histórico geral da família (sem filtros, mais recente primeiro)
@@ -721,13 +857,6 @@ export default function Familia() {
             onClick={() => setPeriodoAtalho('ultimos_12_meses')}
           >
             Últimos 12 meses
-          </button>
-          <button
-            type="button"
-            className={`periodo-btn ${periodoAtalho === 'todo_periodo' ? 'ativo' : ''}`}
-            onClick={() => setPeriodoAtalho('todo_periodo')}
-          >
-            Todo o período
           </button>
         </div>
 
@@ -992,12 +1121,22 @@ export default function Familia() {
             <div className="familia-vazio">Nenhuma meta ainda.</div>
           ) : (
             metas.map(m => {
-              const pct = Math.min(Math.round((m.atual / m.objetivo) * 100), 100)
+              const pct = calcularPorcentagemMeta(m.atual, m.objetivo)
+              const atualLimpo = parsearValor(m.atual)
+              const objetivoLimpo = parsearValor(m.objetivo)
+              const concluida = atualLimpo >= objetivoLimpo && objetivoLimpo > 0
+              const corMeta = m.cor || '#4ade80'
+              const iconeMetaItem = m.icone || '🎯'
+
               return (
-                <div key={m.id} className="familia-meta-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                    <div className="meta-icone" style={{ background: m.cor + '22', color: m.cor }}>
-                      {m.icone}
+                <div key={m.id} className={`familia-meta-card ${concluida ? 'concluida' : ''}`}>
+                  <div className="meta-card-header-familia">
+                    <div className="meta-icone" style={{ background: corMeta + '22', color: corMeta }}>
+                      {iconeMetaItem}
+                    </div>
+                    <div className="meta-info-familia">
+                      <h3>{m.nome}</h3>
+                      {concluida && <span className="badge-concluida-familia">Concluída</span>}
                     </div>
                     <div className="familia-acoes-row">
                       <button
@@ -1011,21 +1150,33 @@ export default function Familia() {
                       <button
                         type="button"
                         className="btn-acao-familia excluir"
-                        onClick={() => handleRemoverMeta(m.id)}
+                        onClick={() => { setErro(''); setMetaExcluir(m) }}
                         title="Excluir meta"
                       >
                         <Trash2 size={15} />
                       </button>
                     </div>
                   </div>
-                  <div className="meta-info-familia">
-                    <h3>{m.nome}</h3>
-                    <p>{formatarValor(m.atual)} de {formatarValor(m.objetivo)}</p>
+                  <div className="meta-valores-familia">
+                    <span>{formatarValor(atualLimpo)}</span>
+                    <span className="meta-objetivo-familia">de {formatarValor(objetivoLimpo)}</span>
                   </div>
                   <div className="meta-barra-bg">
-                    <div className="meta-barra" style={{ width: `${pct}%`, background: m.cor }} />
+                    <div className="meta-barra" style={{ width: `${pct}%`, background: corMeta }} />
                   </div>
-                  <span className="meta-pct" style={{ color: m.cor }}>{pct}%</span>
+                  <div className="meta-footer-familia">
+                    <span className="meta-pct" style={{ color: corMeta }}>{pct}%</span>
+                    {!concluida && (
+                      <button
+                        type="button"
+                        className="btn-depositar-familia"
+                        style={{ borderColor: corMeta, color: corMeta }}
+                        onClick={() => abrirDepositoMeta(m)}
+                      >
+                        + Depositar
+                      </button>
+                    )}
+                  </div>
                 </div>
               )
             })
@@ -1038,35 +1189,38 @@ export default function Familia() {
           {carteiras.length === 0 ? (
             <div className="familia-vazio">Nenhuma carteira ainda.</div>
           ) : (
-            carteiras.map(c => (
-              <div key={c.id} className="familia-carteira-card" style={{ borderTopColor: c.cor }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h3>{c.nome}</h3>
-                  <div className="familia-acoes-row">
-                    <button
-                      type="button"
-                      className="btn-acao-familia editar"
-                      onClick={() => abrirEditarCarteira(c)}
-                      title="Editar carteira"
-                    >
-                      <SquarePen size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-acao-familia excluir"
-                      onClick={() => handleRemoverCarteira(c.id)}
-                      title="Excluir carteira"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+            carteiras.map(c => {
+              const saldoLimpo = parsearValor(c.saldo)
+              return (
+                <div key={c.id} className="familia-carteira-card" style={{ borderTopColor: c.cor }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <h3>{c.nome}</h3>
+                    <div className="familia-acoes-row">
+                      <button
+                        type="button"
+                        className="btn-acao-familia editar"
+                        onClick={() => abrirEditarCarteira(c)}
+                        title="Editar carteira"
+                      >
+                        <SquarePen size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-acao-familia excluir"
+                        onClick={() => handleRemoverCarteira(c.id)}
+                        title="Excluir carteira"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                  <span className="carteira-tipo">{c.tipo}</span>
+                  <div className={`carteira-saldo ${saldoLimpo >= 0 ? 'positivo' : 'negativo'}`}>
+                    {formatarValor(saldoLimpo)}
                   </div>
                 </div>
-                <span className="carteira-tipo">{c.tipo}</span>
-                <div className={`carteira-saldo ${c.saldo >= 0 ? 'positivo' : 'negativo'}`}>
-                  {formatarValor(c.saldo)}
-                </div>
-              </div>
-            ))
+              )
+            })
           )}
         </div>
       )}
@@ -1110,7 +1264,7 @@ export default function Familia() {
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h3>{editandoId ? 'Editar transação compartilhada' : 'Nova transação compartilhada'}</h3>
-              <button className="modal-fechar" onClick={fecharModal}>
+              <button type="button" className="modal-fechar" onClick={fecharModal}>
                 <X size={20} />
               </button>
             </div>
@@ -1136,7 +1290,7 @@ export default function Familia() {
                 <input
                   name="desc" placeholder="Ex: Supermercado"
                   value={form.desc}
-                  onChange={e => setForm({ ...form, desc: e.target.value })}
+                  onChange={e => { setForm({ ...form, desc: e.target.value }); setErro('') }}
                 />
               </div>
               <div className="form-row">
@@ -1145,15 +1299,19 @@ export default function Familia() {
                   <input
                     name="valor" type="number" placeholder="0,00" min="0" step="0.01"
                     value={form.valor}
-                    onChange={e => setForm({ ...form, valor: e.target.value })}
+                    onChange={e => { setForm({ ...form, valor: e.target.value }); setErro('') }}
                   />
                 </div>
                 <div className="form-group">
                   <label>Data</label>
-                  <input
-                    name="data" type="date"
+                  <SeletorMes
+                    modo="dia"
                     value={form.data}
-                    onChange={e => setForm({ ...form, data: e.target.value })}
+                    onChange={(novaData) => {
+                      setForm({ ...form, data: novaData })
+                      setErro('')
+                    }}
+                    ariaLabel="Data da transação compartilhada"
                   />
                 </div>
               </div>
@@ -1166,6 +1324,7 @@ export default function Familia() {
                   {categorias.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
+              {erro && <p className="familia-erro">{erro}</p>}
               <button type="submit" className="btn-salvar" disabled={salvando}>
                 {salvando ? 'Salvando...' : editandoId ? 'Salvar alterações' : 'Salvar transação'}
               </button>
@@ -1180,7 +1339,7 @@ export default function Familia() {
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h3>{editandoId ? 'Editar meta compartilhada' : 'Nova meta compartilhada'}</h3>
-              <button className="modal-fechar" onClick={fecharModal}>
+              <button type="button" className="modal-fechar" onClick={fecharModal}>
                 <X size={20} />
               </button>
             </div>
@@ -1190,70 +1349,151 @@ export default function Familia() {
                 <input
                   placeholder="Ex: Viagem em família"
                   value={formMeta.nome}
-                  onChange={e => setFormMeta({ ...formMeta, nome: e.target.value })}
+                  onChange={e => { setFormMeta({ ...formMeta, nome: e.target.value }); setErro('') }}
                 />
               </div>
               <div className="form-row">
                 <div className="form-group">
-                  <label>Objetivo (R$)</label>
+                  <label>{editandoId ? 'Valor objetivo (R$)' : 'Objetivo (R$)'}</label>
                   <input
                     type="number" placeholder="0,00" min="0" step="0.01"
                     value={formMeta.objetivo}
-                    onChange={e => setFormMeta({ ...formMeta, objetivo: e.target.value })}
+                    onChange={e => { setFormMeta({ ...formMeta, objetivo: e.target.value }); setErro('') }}
                   />
                 </div>
                 <div className="form-group">
-                  <label>Valor atual (R$)</label>
+                  <label>{editandoId ? 'Já tenho (R$)' : 'Valor atual (R$)'}</label>
                   <input
                     type="number" placeholder="0,00" min="0" step="0.01"
                     value={formMeta.atual}
-                    onChange={e => setFormMeta({ ...formMeta, atual: e.target.value })}
+                    onChange={e => { setFormMeta({ ...formMeta, atual: e.target.value }); setErro('') }}
                   />
                 </div>
               </div>
               <div className="form-group">
-                <label>Ícone e Cor</label>
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+                <label>Ícone</label>
+                <div className="icones-grid-familia">
                   {iconesMeta.map(ic => (
                     <button
                       key={ic}
                       type="button"
+                      className={`icone-btn-familia ${formMeta.icone === ic ? 'ativo' : ''}`}
                       onClick={() => setFormMeta({ ...formMeta, icone: ic })}
-                      style={{
-                        padding: '0.4rem 0.6rem',
-                        borderRadius: '8px',
-                        border: formMeta.icone === ic ? '2px solid #4ade80' : '1px solid var(--border)',
-                        background: 'transparent',
-                        cursor: 'pointer'
-                      }}
                     >
                       {ic}
                     </button>
                   ))}
                 </div>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  {cores.map(cor => (
+              </div>
+              <div className="form-group">
+                <label>Cor</label>
+                <div className="cores-grid-familia">
+                  {coresMeta.map(cor => (
                     <button
                       key={cor}
                       type="button"
+                      className={`cor-btn-familia ${formMeta.cor === cor ? 'ativo' : ''}`}
+                      style={{ background: cor }}
                       onClick={() => setFormMeta({ ...formMeta, cor })}
-                      style={{
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '50%',
-                        background: cor,
-                        border: formMeta.cor === cor ? '2px solid #fff' : 'none',
-                        outline: formMeta.cor === cor ? '2px solid #1e293b' : 'none',
-                        cursor: 'pointer'
-                      }}
                     />
                   ))}
                 </div>
               </div>
+              {erro && <p className="familia-erro">{erro}</p>}
               <button type="submit" className="btn-salvar" disabled={salvando}>
                 {salvando ? 'Salvando...' : editandoId ? 'Salvar alterações' : 'Criar meta'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Depositar na Meta Compartilhada */}
+      {modalDepositoMeta && (
+        <div className="modal-overlay" onClick={fecharDepositoMeta}>
+          <div className="modal modal-pequeno-familia" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Depositar na meta</h3>
+              <button type="button" className="modal-fechar" onClick={fecharDepositoMeta} disabled={salvando}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="deposito-info-familia">
+              <span>{modalDepositoMeta.icone || '🎯'}</span>
+              <strong>{modalDepositoMeta.nome}</strong>
+            </div>
+            <p className="deposito-saldo-familia">
+              {formatarValor(modalDepositoMeta.atual)} de {formatarValor(modalDepositoMeta.objetivo)}
+              — faltam {formatarValor(Math.max(parsearValor(modalDepositoMeta.objetivo) - parsearValor(modalDepositoMeta.atual), 0))}
+            </p>
+            <form className="modal-form" onSubmit={handleDepositarMeta}>
+              <div className="form-group">
+                <label>Valor a depositar (R$)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="0,00"
+                  value={depositoMeta}
+                  onChange={e => { setDepositoMeta(e.target.value); setErro('') }}
+                />
+              </div>
+              {erro && <p className="familia-erro">{erro}</p>}
+              <button
+                type="submit"
+                className="btn-salvar"
+                style={{ background: modalDepositoMeta.cor || '#4ade80' }}
+                disabled={salvando}
+              >
+                {salvando ? 'Depositando...' : 'Confirmar depósito'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Confirmar Exclusão de Meta Compartilhada */}
+      {metaExcluir && (
+        <div className="modal-overlay" onClick={fecharExcluirMeta}>
+          <div className="modal modal-pequeno-familia" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Excluir meta</h3>
+              <button type="button" className="modal-fechar" onClick={fecharExcluirMeta} disabled={excluindoMeta}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-form">
+              <p className="confirmar-exclusao-texto">
+                Tem certeza que deseja excluir esta meta? Essa ação não poderá ser desfeita.
+              </p>
+              <div className="deposito-info-familia">
+                <span>{metaExcluir.icone || '🎯'}</span>
+                <strong>{metaExcluir.nome}</strong>
+              </div>
+              <p className="deposito-saldo-familia">
+                {formatarValor(metaExcluir.atual)} de {formatarValor(metaExcluir.objetivo)}
+              </p>
+              {erro && <p className="familia-erro">{erro}</p>}
+              <div className="confirmar-exclusao-acoes">
+                <button
+                  type="button"
+                  className="tipo-btn"
+                  onClick={fecharExcluirMeta}
+                  disabled={excluindoMeta}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="btn-salvar"
+                  style={{ background: '#ef4444', color: '#ffffff' }}
+                  onClick={handleConfirmarExclusaoMeta}
+                  disabled={excluindoMeta}
+                >
+                  {excluindoMeta ? 'Excluindo...' : 'Excluir'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -1264,7 +1504,7 @@ export default function Familia() {
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h3>{editandoId ? 'Editar carteira compartilhada' : 'Nova carteira compartilhada'}</h3>
-              <button className="modal-fechar" onClick={fecharModal}>
+              <button type="button" className="modal-fechar" onClick={fecharModal}>
                 <X size={20} />
               </button>
             </div>
@@ -1301,21 +1541,14 @@ export default function Familia() {
               </div>
               <div className="form-group">
                 <label>Cor</label>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  {cores.map(cor => (
+                <div className="cores-grid-familia">
+                  {coresMeta.map(cor => (
                     <button
                       key={cor}
                       type="button"
+                      className={`cor-btn-familia ${formCarteira.cor === cor ? 'ativo' : ''}`}
+                      style={{ background: cor }}
                       onClick={() => setFormCarteira({ ...formCarteira, cor })}
-                      style={{
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '50%',
-                        background: cor,
-                        border: formCarteira.cor === cor ? '2px solid #fff' : 'none',
-                        outline: formCarteira.cor === cor ? '2px solid #1e293b' : 'none',
-                        cursor: 'pointer'
-                      }}
                     />
                   ))}
                 </div>

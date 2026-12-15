@@ -257,6 +257,271 @@
 
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
+/* ── Seletor de Mês / Data Customizado (padrão do sistema) ── */
+.seletor-mes {
+  position: relative;
+  display: inline-block;
+}
+
+.seletor-mes--bloco {
+  display: block;
+  width: 100%;
+}
+
+.seletor-mes-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 170px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-muted);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.seletor-mes-btn:hover,
+.seletor-mes-btn.aberto {
+  border-color: var(--accent);
+}
+
+.seletor-mes-icone {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* ── Input digitável de Data (modo="dia") ── */
+.seletor-data-input-wrap {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 1.5px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-input, var(--bg-muted));
+  transition: border-color 0.2s;
+}
+
+.seletor-data-input-wrap:hover,
+.seletor-data-input-wrap:focus-within,
+.seletor-data-input-wrap.aberto {
+  border-color: var(--accent);
+}
+
+.seletor-data-input-wrap .seletor-data-input {
+  flex: 1;
+  min-width: 0;
+  border: none !important;
+  background: transparent !important;
+  padding: 10px 0 10px 14px;
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--text-primary);
+  outline: none;
+}
+
+.seletor-data-cal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  height: 38px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s;
+}
+
+.seletor-data-cal-btn:hover {
+  color: var(--text-primary);
+}
+
+.seletor-mes-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 9999;
+  width: 248px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow, 0 12px 28px rgba(0, 0, 0, 0.45));
+  color: var(--text-primary);
+}
+
+.seletor-mes-popover--dia {
+  left: auto;
+  right: 0;
+  width: 264px;
+}
+
+.seletor-mes-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.seletor-mes-ano {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.seletor-mes-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-muted);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.seletor-mes-nav:hover {
+  background: var(--bg-hover);
+  border-color: var(--text-secondary);
+}
+
+.seletor-mes-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.seletor-mes-item {
+  padding: 7px 4px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.seletor-mes-item:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+.seletor-mes-item.selecionado {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.seletor-mes-item:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ── Grade de Dias (modo="dia") ── */
+.seletor-data-semana {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.seletor-data-dia-semana {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 4px 0;
+}
+
+.seletor-data-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.seletor-data-dia {
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.seletor-data-dia:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-color);
+}
+
+.seletor-data-dia.fora-mes {
+  color: var(--text-muted);
+  opacity: 0.35;
+}
+
+.seletor-data-dia.hoje {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.seletor-data-dia.selecionado {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.seletor-data-dia:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.seletor-mes-rodape {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.seletor-mes-hoje {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.seletor-mes-hoje:hover {
+  text-decoration: underline;
+}
+
 .form-erro {
   background: #fef2f222;
   border: 1px solid #fecaca44;

@@ -8,15 +8,20 @@ import {
   PieChart, Pie, Cell, Legend
 } from 'recharts'
 import { useFinance } from '../../context/FinanceContext'
+import { obterCategoriasDisponiveis } from '../../utils/categorias'
+import SeletorCategoriaBusca from '../../components/SeletorCategoriaBusca'
 import SeletorMes from '../../components/SeletorMes'
 import './Dashboard.css'
 
 const CORES = ['#4ade80', '#60a5fa', '#c084fc', '#fb923c', '#f472b6', '#94a3b8']
 const MESES_NOMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
-const CATEGORIAS = ['Alimentação', 'Moradia', 'Transporte', 'Saúde', 'Educação', 'Lazer', 'Salário', 'Freelance', 'Outros']
 
 function hojeISO() {
-  return new Date().toISOString().slice(0, 10)
+  const d = new Date()
+  const ano = d.getFullYear()
+  const mes = String(d.getMonth() + 1).padStart(2, '0')
+  const dia = String(d.getDate()).padStart(2, '0')
+  return `${ano}-${mes}-${dia}`
 }
 
 function criarFormVazio() {
@@ -24,6 +29,7 @@ function criarFormVazio() {
     desc: '',
     tipo: 'despesa',
     categoria: 'Alimentação',
+    novaCategoria: '',
     valor: '',
     data: hojeISO(),
   }
@@ -108,7 +114,8 @@ function TooltipCustom({ active, payload, label }) {
 }
 
 export default function Dashboard() {
-  const { transacoes, saldo, loading, adicionarTransacao, atualizarTransacao, removerTransacao } = useFinance()
+  const finance = useFinance()
+  const { transacoes, orcamentos, loading, adicionarTransacao, atualizarTransacao, removerTransacao } = finance
 
   const padrao = useMemo(() => obterIntervaloPadrao(), [])
   const [preset, setPreset] = useState('6m')
@@ -125,6 +132,16 @@ export default function Dashboard() {
   const [form, setForm] = useState(criarFormVazio)
   const [salvando, setSalvando] = useState(false)
   const [erroModal, setErroModal] = useState('')
+
+  const categoriasDisponiveis = useMemo(
+    () => obterCategoriasDisponiveis(orcamentos, [form.categoria]),
+    [orcamentos, form.categoria]
+  )
+
+  const categoriasComOrcamento = useMemo(
+    () => (orcamentos || []).map(o => o.categoria).filter(Boolean),
+    [orcamentos]
+  )
 
   function handleOrdenarColuna(coluna) {
     if (ordenarPor === coluna) {
@@ -161,6 +178,7 @@ export default function Dashboard() {
       desc: t.desc || '',
       tipo: t.tipo || 'despesa',
       categoria: t.categoria || 'Outros',
+      novaCategoria: '',
       valor: String(t.valor ?? ''),
       data: t.data ? t.data.slice(0, 10) : hojeISO(),
     })
@@ -184,18 +202,43 @@ export default function Dashboard() {
     setErroModal('')
   }
 
+  async function criarOrcamentoSeNecessario(categoriaNome, valorNum, tipoTransacao) {
+    if (tipoTransacao !== 'despesa') return
+    const jaExiste = (orcamentos || []).some(
+      o => String(o?.categoria || '').trim().toLowerCase() === categoriaNome.trim().toLowerCase()
+    )
+    if (jaExiste) return
+
+    const criarFn = finance.adicionarOrcamento || finance.criarOrcamento || finance.salvarOrcamento
+    if (typeof criarFn === 'function') {
+      await criarFn({
+        categoria: categoriaNome,
+        limite: valorNum,
+        valor: valorNum,
+        mes: form.data ? form.data.slice(0, 7) : undefined,
+      })
+    }
+  }
+
   async function handleSalvarTransacao(e) {
     e.preventDefault()
+    const ehOutros = String(form.categoria || '').trim().toLowerCase() === 'outros'
+    const categoriaFinal = ehOutros ? form.novaCategoria.trim() : form.categoria
     const valorNum = parseFloat(form.valor)
+
     if (!form.desc.trim() || !form.data || Number.isNaN(valorNum) || valorNum <= 0) {
-      setErroModal('Preencha descrição, data e um valor maior que zero.')
+      setErroModal('Preencha descrição, data válida e um valor maior que zero.')
+      return
+    }
+    if (ehOutros && !categoriaFinal) {
+      setErroModal('Informe a descrição/nome da categoria para "Outros".')
       return
     }
 
     const payload = {
       desc: form.desc.trim(),
       tipo: form.tipo,
-      categoria: form.categoria,
+      categoria: categoriaFinal,
       valor: valorNum,
       data: form.data,
     }
@@ -203,6 +246,9 @@ export default function Dashboard() {
     try {
       setSalvando(true)
       setErroModal('')
+      if (ehOutros) {
+        await criarOrcamentoSeNecessario(categoriaFinal, valorNum, form.tipo)
+      }
       if (editandoId) {
         await atualizarTransacao(editandoId, payload)
       } else {
@@ -242,15 +288,6 @@ export default function Dashboard() {
       const inicio = new Date(hoje.getFullYear(), hoje.getMonth() - 11, 1)
       setMesInicio(formatarMesInput(inicio))
       setMesFim(formatarMesInput(hoje))
-    } else if (tipo === 'todos') {
-      const datasValidas = transacoes
-        .map(t => normalizarAnoMes(t.data))
-        .filter(Boolean)
-        .sort()
-
-      const mesAtual = formatarMesInput(hoje)
-      setMesInicio(datasValidas[0] || padrao.inicio)
-      setMesFim(datasValidas[datasValidas.length - 1] || mesAtual)
     }
   }
 
@@ -316,6 +353,11 @@ export default function Dashboard() {
       .reduce((acc, t) => acc + parsearValor(t.valor), 0)
   }, [transacoesFiltradas])
 
+  const saldoPeriodo = useMemo(() => {
+    if (transacoesFiltradas.length === 0) return 0
+    return totalReceitasPeriodo - totalDespesasPeriodo
+  }, [transacoesFiltradas.length, totalReceitasPeriodo, totalDespesasPeriodo])
+
   // Gastos por categoria no período filtrado
   const gastosPorCategoriaPeriodo = useMemo(() => {
     const mapa = {}
@@ -369,7 +411,6 @@ export default function Dashboard() {
   const descricaoPeriodo = useMemo(() => {
     if (preset === '6m') return 'Últimos 6 meses'
     if (preset === '12m') return 'Últimos 12 meses'
-    if (preset === 'todos') return 'Todo o período'
     if (mesInicio && mesFim) {
       const formatar = ym => {
         const [a, m] = ym.split('-')
@@ -391,11 +432,11 @@ export default function Dashboard() {
   const cards = [
     {
       title: 'Saldo Total',
-      value: Number(saldo || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+      value: saldoPeriodo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
       icon: <Wallet size={22} />,
       color: 'card-blue',
-      trend: 'Saldo atual acumulado',
-      up: Number(saldo || 0) >= 0,
+      trend: descricaoPeriodo,
+      up: saldoPeriodo >= 0,
     },
     {
       title: 'Receitas',
@@ -437,6 +478,8 @@ export default function Dashboard() {
     cursor: 'pointer',
   }
 
+  const ehOutrosSelecionado = String(form.categoria || '').trim().toLowerCase() === 'outros'
+
   return (
     <div className="dashboard">
 
@@ -456,13 +499,6 @@ export default function Dashboard() {
             onClick={() => aplicarPreset('12m')}
           >
             Últimos 12 meses
-          </button>
-          <button
-            type="button"
-            className={`preset-btn ${preset === 'todos' ? 'ativo' : ''}`}
-            onClick={() => aplicarPreset('todos')}
-          >
-            Todo o período
           </button>
         </div>
 
@@ -777,25 +813,51 @@ export default function Dashboard() {
                   </div>
                   <div className="dash-form-group">
                     <label>Data</label>
-                    <input
-                      type="date"
+                    <SeletorMes
+                      modo="dia"
                       value={form.data}
-                      onChange={e => setForm({ ...form, data: e.target.value })}
+                      onChange={(novaData) => {
+                        setForm({ ...form, data: novaData })
+                        setErroModal('')
+                      }}
+                      ariaLabel="Data da transação"
                     />
                   </div>
                 </div>
 
                 <div className="dash-form-group">
                   <label>Categoria</label>
-                  <select
+                  <SeletorCategoriaBusca
                     value={form.categoria}
-                    onChange={e => setForm({ ...form, categoria: e.target.value })}
-                  >
-                    {CATEGORIAS.map(cat => (
-                      <option key={cat} value={cat}>{cat}</option>
-                    ))}
-                  </select>
+                    onChange={(cat) => {
+                      setForm({
+                        ...form,
+                        categoria: cat,
+                        novaCategoria: String(cat).trim().toLowerCase() === 'outros' ? form.novaCategoria : '',
+                      })
+                      setErroModal('')
+                    }}
+                    categorias={categoriasDisponiveis}
+                    categoriasComOrcamento={categoriasComOrcamento}
+                  />
                 </div>
+
+                {ehOutrosSelecionado && (
+                  <div className="dash-form-group">
+                    <label>Descrição da categoria (Outros)</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Veterinário, Peças, Assinaturas..."
+                      value={form.novaCategoria}
+                      onChange={e => setForm({ ...form, novaCategoria: e.target.value })}
+                    />
+                    {form.tipo === 'despesa' && (
+                      <small style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                        Será criado um orçamento com limite igual ao valor da despesa (100%).
+                      </small>
+                    )}
+                  </div>
+                )}
 
                 {erroModal && <p className="dash-form-erro">{erroModal}</p>}
 

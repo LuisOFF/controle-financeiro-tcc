@@ -872,20 +872,30 @@
   font-size: 14px;
 }
 
-/* ── Metas ── */
+/* ── Metas (modelo Metas pessoal) ── */
 .familia-metas-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px;
 }
 
 .familia-meta-card {
   background: var(--bg-card);
   border-radius: 12px;
-  padding: 20px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
+  transition: transform 0.15s;
+}
+
+.familia-meta-card:hover { transform: translateY(-2px); }
+.familia-meta-card.concluida { opacity: 0.85; }
+
+.meta-card-header-familia {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .meta-icone {
@@ -896,14 +906,143 @@
   align-items: center;
   justify-content: center;
   font-size: 20px;
+  flex-shrink: 0;
 }
 
-.meta-info-familia h3 { font-size: 15px; font-weight: 600; color: var(--text-primary); }
-.meta-info-familia p  { font-size: 13px; color: var(--text-secondary); }
+.meta-info-familia {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.meta-info-familia h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.badge-concluida-familia {
+  display: inline-block;
+  background: #f0fdf422;
+  color: #22c55e;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 20px;
+  border: 1px solid #22c55e44;
+}
+
+.meta-valores-familia {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.meta-valores-familia span {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.meta-objetivo-familia {
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  color: var(--text-muted) !important;
+}
 
 .meta-barra-bg { height: 8px; background: var(--bg-muted); border-radius: 99px; overflow: hidden; }
 .meta-barra    { height: 100%; border-radius: 99px; transition: width 0.4s; }
-.meta-pct      { font-size: 13px; font-weight: 700; }
+
+.meta-footer-familia {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.meta-pct { font-size: 13px; font-weight: 700; }
+
+.btn-depositar-familia {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1.5px solid;
+  background: none;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.btn-depositar-familia:hover { opacity: 0.7; }
+
+.icones-grid-familia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.icone-btn-familia {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-card);
+  font-size: 18px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.icone-btn-familia.ativo { border-color: var(--accent); background: var(--bg-muted); }
+.icone-btn-familia:hover { border-color: var(--text-muted); }
+
+.cores-grid-familia {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cor-btn-familia {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.cor-btn-familia.ativo { border-color: var(--text-primary); transform: scale(1.2); }
+.cor-btn-familia:hover { transform: scale(1.1); }
+
+.modal-pequeno-familia { max-width: 380px; }
+
+.deposito-info-familia {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.deposito-saldo-familia {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-top: -8px;
+}
+
+.confirmar-exclusao-texto {
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.confirmar-exclusao-acoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
 
 /* ── Carteiras ── */
 .familia-carteiras-grid {
@@ -944,10 +1083,12 @@
   border-radius: 16px;
   padding: 32px;
   width: 100%;
-  max-width: 440px;
+  max-width: 460px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  max-height: 90vh;
+  overflow-y: auto;
 }
 
 .modal-header { display: flex; align-items: center; justify-content: space-between; }

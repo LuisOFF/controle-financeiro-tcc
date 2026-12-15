@@ -10,8 +10,16 @@ async function request(path, options = {}) {
       ...options.headers,
     },
   })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.erro || 'Erro na requisição')
+
+  const texto = await res.text()
+  let data = null
+  try {
+    data = texto ? JSON.parse(texto) : null
+  } catch {
+    throw new Error(texto || `Erro HTTP ${res.status}`)
+  }
+
+  if (!res.ok) throw new Error(data?.erro || 'Erro na requisição')
   return data
 }
 
